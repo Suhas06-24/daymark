@@ -1,53 +1,81 @@
 # Daymark Native
 
-An isolated Expo + React Native + TypeScript project for the multi-user Daymark direction in the supplied blueprint. The original offline web project in `/home/user/daymark` is preserved unchanged.
+An isolated Expo + React Native + TypeScript project for Daymark. Android is the first device platform, while Expo iOS support is retained. The original offline web project in `/home/user/daymark` is preserved unchanged.
 
-## Current verified milestone
+## Phase 1 status
 
-This is the **native foundation plus initial database setup**, not a completed multi-user/store release.
+Phase 1 implements the authentication and onboarding foundation; it is **not** a completed multi-user, sync, billing, or store release.
 
-Implemented and verified:
+Implemented:
 
-- Expo Router navigation with Today, Habits, Goals, Settings, and Account screens.
-- Strict TypeScript configuration.
-- Local guest persistence using AsyncStorage.
-- Habit creation, weekday schedules, archive/restore, and Today check-ins for Done, Small step, and Rest.
-- Simple goals with target/current progress.
-- System, light, and dark appearance preferences.
-- Local calendar utilities using device-local dates and Monday=0 through Sunday=6.
-- Domain tests for dates, schedules, and versioned state parsing.
-- Supabase email-auth client with secure native token storage and a publishable-key configuration.
-- Initial Postgres schema and RLS migration applied to the verified `daymark-dev` project.
+- Branded welcome, registration, sign-in, email confirmation/resend, password recovery, new-password, and secure callback screens.
+- Registration validation, password-strength guidance, duplicate-account handling, safe invalid-credential errors, and logout.
+- Supabase PKCE authentication with native session persistence, restoration, automatic refresh, and expired-session sign-out handling.
+- Native auth values stored through bounded, Unicode-safe SecureStore chunks. AsyncStorage is used only for the web development preview.
+- `daymark://auth/callback` handling for cold-start and running-app confirmation/recovery links. The web preview accepts only its own same-origin callback.
+- Protected authentication, onboarding, Dashboard, Profile, and account routes.
+- Profiles created only from an authenticated session. Inserts omit client-supplied `id`, use the database `DEFAULT auth.uid()`, reconcile duplicate inserts, and explicitly set `updated_at`.
+- Onboarding for display name, device-detected/confirmable IANA timezone, System/Light/Dark appearance, and completion. Per-user local drafts survive interruption; completed profiles do not reopen onboarding.
+- A calm light/dark/system UI with keyboard-aware scrolling forms, password visibility controls, reduced-motion handling, and responsive layouts.
 
-Verified commands:
+The existing offline planner/domain foundation remains separate. Phase 1 does not add habits, goals, tasks, insights, billing, subscriptions, social login, sync, or an offline outbox.
+
+## Verified checks
+
+Use Node.js **22.13 or later** for the installed Expo SDK. The workspace's default Node 20 is too old for these Expo versions.
 
 ```sh
 npm run typecheck
 npm test
 npx expo export --platform web
+npx expo export --platform android --output-dir /tmp/daymark-native-android-export
+npx expo export --platform ios --output-dir /tmp/daymark-native-ios-export
+npx expo config --type public
 ```
 
-A headless Chromium smoke test created a habit, saved a check-in, reloaded the app, and confirmed that both persisted without browser runtime errors. The configured account route also rendered its sign-in form without runtime errors.
+Verified in this phase:
+
+- Strict TypeScript check passes.
+- **4 test files / 20 tests** pass, covering auth/callback parsing, profile writes, Unicode SecureStore chunking, and existing domain behavior.
+- Web, Android, and iOS JavaScript bundle exports pass. These are bundle checks, not device builds.
+- Public Expo config reports `scheme: "daymark"` and the existing `com.daymark.native` identifiers.
+- Credential-free Chromium smoke checks pass for welcome, registration validation, sign-in validation, protected-route redirect, invalid callback handling, and browser runtime errors.
+- Synthetic mocked browser checks pass for PKCE callback success, duplicate registration, confirmation/resend, safe invalid-login handling, recovery/new password, onboarding, interrupted drafts, profile editing/reload persistence, logout, protected onboarding navigation, and rejected expired-session refresh.
+- The separate offline baseline `/home/user/daymark` previously passed its **14/14** checks and was not modified.
+
+The mocked browser checks use synthetic sessions and intercepted Supabase routes. They are **not** live Supabase authentication, email delivery, device deep-link, or RLS tests. `npm ci` was not verified after the earlier dependency-install attempt failed; the existing lockfile declares `expo-linking@58.0.18` directly.
 
 ## Supabase configuration
 
-The Supabase connector is connected. The initial migration was applied to `daymark-dev` as migration `daymark_initial_schema`, version `20261228181303`.
-
-The mobile app uses only the public project URL and a publishable key. Local configuration is in `.env.local`, which is ignored by Git and excluded from source archives:
+The connected project is `daymark-dev` (`jbralchjrpiabwbzzhlh`, `ap-south-1`). Only the public project URL and publishable key belong in the app:
 
 ```sh
 cp .env.example .env.local
 ```
 
-Do not add a service-role key, secret key, private backup, or production user data to the app or repository. Authentication redirect settings were not changed.
+`.env.local` is ignored by Git. Never add a service-role key, secret key, private backup, real test password, access token, or production user data to the app or repository. The client also accepts the legacy `EXPO_PUBLIC_SUPABASE_ANON_KEY` fallback, but the publishable key is preferred.
 
-See `supabase/README.md` for the applied tables, policies, grants, and remaining verification work. For direct deep links on a static web host, use the included SPA fallback server; native deep links are a separate platform concern.
+The applied migrations are:
 
-## Requirements
+- `20261228181303 / daymark_initial_schema` from `supabase/migrations/001_initial_schema.sql`.
+- `20261228183757 / onboarding_profiles` from `supabase/migrations/002_onboarding_profiles.sql` (Git commit `5568d588dd9856151b37cc039e1653335bd91512`).
 
-- Node.js **22.13 or later** for the installed Expo SDK. The workspace default Node 20 is too old for this SDK.
-- npm 11 was used for the final dependency update because npm 10.8.2 hit an internal peer-dependency error with the current Vitest dependency tree.
-- For native device builds, use a supported Expo development environment. Android and iOS device builds have not been run in this workspace.
+Do not modify or reapply these applied migrations. The existing owner-only RLS policies, grants, foreign keys, and cascade behavior remain intact; no trigger or additional schema change was added.
+
+### Redirect URLs — manual configuration required
+
+No Supabase authentication redirect setting was changed during Phase 1. The current project has email confirmation enabled (`mailer_autoconfirm: false`), Site URL `http://localhost:3000`, and an empty Additional Redirect URLs list.
+
+For the native app, add these exact values in **Supabase Dashboard → Authentication → URL Configuration → Additional Redirect URLs**, after reviewing this report:
+
+| Environment | Exact redirect URL |
+| --- | --- |
+| Native development | `daymark://auth/callback` |
+| Native production | `daymark://auth/callback` |
+
+Use the same native callback in the production app and in each separate Supabase project used for development or production. If a local web email flow is also tested, the optional preview entries are `http://localhost:8081/auth/callback` and `http://127.0.0.1:8081/auth/callback`; the included SPA fallback server supports those routes. No production web hostname has been supplied, so no production web URL is invented or configured here. A later production web deployment must provide its exact `https://<confirmed-host>/auth/callback` value before it is added.
+
+Keep email confirmation enabled. Do not disable it or change redirect settings as part of the app commit.
 
 ## Run
 
@@ -58,51 +86,36 @@ npm run android   # Android development flow, with Android tooling
 npm run ios       # iOS development flow, with macOS/Xcode tooling
 ```
 
-A static web export is available in `dist/`. The included preview server adds an SPA fallback for client-side routes:
+For a static web export, run `npm run export:web`, then use the included SPA fallback server:
 
 ```sh
 python3 scripts/serve_web.py 8081
 ```
 
-The dependency tree includes a compatible `minimatch` override for the current Expo release. The production dependency audit reports **0 vulnerabilities**; do not apply `npm audit fix --force`, which would downgrade Expo.
+The bundle identifiers `com.daymark.native` are provisional and must be confirmed before store submission. Template icon assets have not been replaced with final Daymark store branding. Terms and Privacy links remain explicit placeholders; no unpublished legal URLs are invented.
 
 ## Project structure
 
 ```text
-app/                         Expo Router routes and navigation screens
-src/domain/                  Typed dates, state parsing, habits, goals, and check-ins
-src/state/AppContext.tsx     Local guest state and AsyncStorage persistence
-src/state/AuthContext.tsx    Supabase session state and auth actions
-src/lib/supabase.ts          Public configuration and secure auth storage
-src/components/ui.tsx        Shared React Native UI primitives
-src/theme.ts                 Light/dark Daymark color tokens
-supabase/migrations/         Version-controlled initial schema and RLS policies
-supabase/README.md           Applied-schema verification and remaining checks
-tests/domain.test.ts         Pure domain regression tests
-app.json                     Expo application configuration
+app/                         Expo Router routes and protected navigation
+src/domain/                  Auth, profile, storage, and existing domain helpers
+src/state/AuthContext.tsx    Supabase session and auth actions
+src/state/ProfileContext.tsx RLS-based profile loading/saving
+src/state/AppContext.tsx     Existing local state and appearance preference
+src/lib/authStorage.ts       Native SecureStore chunks / web AsyncStorage
+src/lib/supabase.ts          Public configuration and PKCE client
+src/components/              Shared auth UI and deep-link handling
+supabase/migrations/         Reviewed, applied schema migrations
+tests/                       Domain/auth/profile/storage regression tests
+PHASE1_REPORT.md             Verification results and exact manual test checklist
 ```
 
-The bundle identifiers `com.daymark.native` are provisional and must be confirmed before store submission. The template icon assets have not been replaced with final Daymark store branding.
+## Still pending / not claimed
 
-## Database setup verified
+- Real email delivery and confirmation/recovery links, including app-open and app-closed device behavior.
+- Live two-account RLS isolation with two disposable accounts.
+- Android and iOS device builds and physical-device deep-link/back/keyboard/reduced-motion checks.
+- Production redirect configuration and production web hosting.
+- Final legal pages, store signing/submission, sync, offline outbox, billing, and Phase 2 features.
 
-- Tables: `profiles`, `habits`, `goals`, and `check_ins`.
-- RLS is enabled on every table.
-- Fifteen policies restrict access to the authenticated owner; check-ins also require ownership of the parent habit.
-- `profiles` grants SELECT/INSERT/UPDATE to `authenticated`; the other tables grant SELECT/INSERT/UPDATE/DELETE to `authenticated`.
-- No `anon` or `public` table grants were found.
-- All four tables contain zero rows; no sample or dummy user data was created.
-
-## Not implemented yet
-
-- Live email confirmation/sign-in testing, recovery, session management, and account deletion. No test users were created.
-- Two-user negative RLS tests against live authenticated sessions.
-- SQLite local database, offline outbox, cross-device sync, and conflict resolution.
-- v3 JSON import/migration.
-- Notifications, calendar integrations, widgets, and native sharing.
-- RevenueCat/store subscriptions and server-authoritative entitlements.
-- Analytics, crash reporting, privacy/store documents, signing, and store submission.
-
-## Next safe phase
-
-Android is the first device platform; the Expo project remains configured for both Android and iOS. Create real test accounts through the intended auth flow, verify email confirmation and two-user isolation, and only then implement sync. Do not make further schema changes without reviewing them.
+See `PHASE1_REPORT.md` for the exact manual test procedure and the distinction between passed automated checks and pending user-intervention tests.

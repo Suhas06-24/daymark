@@ -2,7 +2,7 @@ import { Tabs } from 'expo-router';
 import { Text } from 'react-native';
 import { useApp } from '../../src/state/AppContext';
 
-const icons = { today: '●', habits: '✓', goals: '◆', settings: '⚙' };
+const icons = { dashboard: '●', profile: '○' };
 
 export default function TabLayout() {
   const { colors } = useApp();
@@ -20,33 +20,24 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="index"
+        name="dashboard"
         options={{
-          title: 'Today',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>{icons.today}</Text>,
+          title: 'Dashboard',
+          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>{icons.dashboard}</Text>,
         }}
       />
       <Tabs.Screen
-        name="habits"
+        name="profile"
         options={{
-          title: 'Habits',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>{icons.habits}</Text>,
+          title: 'Profile',
+          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>{icons.profile}</Text>,
         }}
       />
-      <Tabs.Screen
-        name="goals"
-        options={{
-          title: 'Goals',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>{icons.goals}</Text>,
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>{icons.settings}</Text>,
-        }}
-      />
+      {/* Existing planner routes remain intact but are not part of this phase's shell. */}
+      <Tabs.Screen name="planner" options={{ href: null }} />
+      <Tabs.Screen name="habits" options={{ href: null }} />
+      <Tabs.Screen name="goals" options={{ href: null }} />
+      <Tabs.Screen name="settings" options={{ href: null }} />
     </Tabs>
   );
 }
